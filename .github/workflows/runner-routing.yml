@@ -1,7 +1,7 @@
 name: Runner routing
 
 # Picks the runner for the calling workflow's jobs, in Vincent's order
-# (2026-11-01): the RTX 4090's `pc-gaming` runners first, qcm1250 when the PC
+# (2026-11-01): the PC tier's `wsl` runners first (RTX 4090 and RX 5700 XT), qcm1250 when the PC
 # is full or off. Never GitHub-hosted (Vincent, 2026-11-23: "I want to use my
 # self hosted runners"): with every machine off, the run queues for
 # ["self-hosted","Linux"] and starts on the first PC or qcm1250 runner back.
@@ -53,7 +53,7 @@ permissions: {}
 
 jobs:
   choose:
-    runs-on: ${{ vars.RUNNER_FORCE == 'pc' && fromJSON('["self-hosted","pc-gaming"]') || vars.RUNNER_FORCE == 'qcm1250' && fromJSON('["self-hosted","qcm1250"]') || fromJSON(vars.CI_RUNNER || '["self-hosted","Linux"]') }}
+    runs-on: ${{ vars.RUNNER_FORCE == 'pc' && fromJSON('["self-hosted","wsl"]') || vars.RUNNER_FORCE == 'qcm1250' && fromJSON('["self-hosted","qcm1250"]') || fromJSON(vars.CI_RUNNER || '["self-hosted","Linux"]') }}
     timeout-minutes: 2
     outputs:
       runner: ${{ steps.choice.outputs.runner }}
@@ -68,7 +68,7 @@ jobs:
           WHERE: ${{ runner.environment }}
           MAC_OK: ${{ inputs.mac_ok && '1' || '0' }}
         run: |
-          pc='["self-hosted","pc-gaming"]'
+          pc='["self-hosted","wsl"]'
           qcm='["self-hosted","qcm1250"]'
           linux='["self-hosted","Linux"]'
           runner=''
