@@ -13,11 +13,18 @@ name: Runner routing
 # decides alone: CI_RUNNER if set, else the PC when this job itself ran on a
 # self-hosted runner, else any self-hosted Linux runner.
 #
-# This job runs on any self-hosted Linux runner of the organization (the PC
-# or qcm1250, whichever is free), so it never waits behind a full PC and needs
-# no hosted minute. When both are off, Master of Puppets sets the organization
-# variable CI_RUNNER (qcm1250 while only the PC is off, ["self-hosted","Linux"]
-# when both are), and this job follows it.
+# This job runs on ANY self-hosted runner of the organization (PC, qcm1250 or
+# a Mac): it is one bash step with curl, and needs no hosted minute. Until
+# 2026-12-12 it ran only on ["self-hosted","Linux"], the PC's 13 runners plus
+# qcm1250-01, which are exactly the runners a full Atlas run fills (10-11 jobs
+# of 4-8 min per merge-queue group): in hillvalleyrealestate it queued 58 s on
+# average and up to 16 min before EVERY workflow (week of 2026-12-05), while
+# the Macs sat idle (Vincent 2026-12-12, « Any self-hosted runner »). Guard:
+# the `routing / choose` queue limit in hillvalleyrealestate's
+# .github/ci-budgets.json (nightly ci-health opens an issue past 30 s p90).
+# A forced or CI_RUNNER placement (below) still wins. Only Linux and macOS
+# runners may join the organization: a Windows-native runner would take this
+# job without bash.
 #
 # A caller whose jobs can run on macOS (no Docker, nothing Linux-only) passes
 # `mac_ok: true` (Vincent, 2026-11-03): when the PC and qcm1250 are both full
@@ -53,7 +60,7 @@ permissions: {}
 
 jobs:
   choose:
-    runs-on: ${{ vars.RUNNER_FORCE == 'pc' && fromJSON('["self-hosted","wsl"]') || vars.RUNNER_FORCE == 'qcm1250' && fromJSON('["self-hosted","qcm1250"]') || fromJSON(vars.CI_RUNNER || '["self-hosted","Linux"]') }}
+    runs-on: ${{ vars.RUNNER_FORCE == 'pc' && fromJSON('["self-hosted","wsl"]') || vars.RUNNER_FORCE == 'qcm1250' && fromJSON('["self-hosted","qcm1250"]') || fromJSON(vars.CI_RUNNER || '["self-hosted"]') }}
     timeout-minutes: 2
     outputs:
       runner: ${{ steps.choice.outputs.runner }}
