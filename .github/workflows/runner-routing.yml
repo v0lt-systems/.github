@@ -61,7 +61,12 @@ permissions: {}
 jobs:
   choose:
     runs-on: ${{ vars.RUNNER_FORCE == 'pc' && fromJSON('["self-hosted","wsl"]') || vars.RUNNER_FORCE == 'qcm1250' && fromJSON('["self-hosted","qcm1250"]') || fromJSON(vars.CI_RUNNER || '["self-hosted"]') }}
-    timeout-minutes: 2
+    # 5 min, not 2 (2026-12-19): the job timeout also covers the runner's own finish (log and
+    # results upload, "job completed" call), which is not this job's 10 s of work. On m5-pro-02
+    # over a busy Wi-Fi that finish took 96 s, the 2-min limit cancelled a job whose step had
+    # succeeded, and the merge queue dropped hillvalleyrealestate PR #2974 (run 50529464163).
+    # The step itself stays bounded by curl --max-time 10.
+    timeout-minutes: 5
     outputs:
       runner: ${{ steps.choice.outputs.runner }}
     steps:
