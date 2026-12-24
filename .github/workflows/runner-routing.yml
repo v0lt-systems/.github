@@ -47,13 +47,23 @@ name: Runner routing
 #     routing:
 #       uses: v0lt-systems/.github/.github/workflows/runner-routing.yml@main
 #       # with: { mac_ok: true }   # only if every job below can run on macOS
+#       # with: { choose_on: '["light"]' }   # where this job itself runs (below)
 #     my-job:
 #       needs: routing
 #       runs-on: ${{ fromJSON(needs.routing.outputs.runner) }}
 
+# `choose_on` (2026-12-24, Vincent « Separate line for the tiny jobs »): where this one-step job
+# itself runs, as a JSON runs-on spec. In hillvalleyrealestate it waited a median 13 min for a
+# runner (24-12 06:37-11:57 UTC) in the same line as the heavy jobs, to run for 7 s, before every
+# workflow. A caller with its own pool for sub-minute jobs passes it (`["light"]`, runners
+# registered with --no-default-labels so no other job can take them). Empty keeps the order below.
 on:
   workflow_call:
     inputs:
+      choose_on:
+        description: JSON runs-on spec for this routing job itself, e.g. '["light"]'; empty = RUNNER_FORCE / ROUTING_RUNNER / CI_RUNNER / any self-hosted
+        type: string
+        default: ''
       mac_ok:
         description: The caller's jobs can run on macOS, so a free Mac may take the run when the PC and qcm1250 are full
         type: boolean
@@ -67,7 +77,7 @@ permissions: {}
 
 jobs:
   choose:
-    runs-on: ${{ vars.RUNNER_FORCE == 'pc' && fromJSON('["self-hosted","wsl"]') || vars.RUNNER_FORCE == 'qcm1250' && fromJSON('["self-hosted","qcm1250"]') || fromJSON(vars.ROUTING_RUNNER || vars.CI_RUNNER || '["self-hosted"]') }}
+    runs-on: ${{ inputs.choose_on != '' && fromJSON(inputs.choose_on) || vars.RUNNER_FORCE == 'pc' && fromJSON('["self-hosted","wsl"]') || vars.RUNNER_FORCE == 'qcm1250' && fromJSON('["self-hosted","qcm1250"]') || fromJSON(vars.ROUTING_RUNNER || vars.CI_RUNNER || '["self-hosted"]') }}
     # 5 min, not 2 (2026-12-19): the job timeout also covers the runner's own finish (log and
     # results upload, "job completed" call), which is not this job's 10 s of work. On m5-pro-02
     # over a busy Wi-Fi that finish took 96 s, the 2-min limit cancelled a job whose step had
