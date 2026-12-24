@@ -60,7 +60,7 @@ permissions: {}
 
 jobs:
   choose:
-    runs-on: ${{ vars.RUNNER_FORCE == 'pc' && fromJSON('["self-hosted","wsl"]') || vars.RUNNER_FORCE == 'qcm1250' && fromJSON('["self-hosted","qcm1250"]') || fromJSON(vars.CI_RUNNER || '["self-hosted"]') }}
+    runs-on: ubuntu-slim
     # 5 min, not 2 (2026-12-19): the job timeout also covers the runner's own finish (log and
     # results upload, "job completed" call), which is not this job's 10 s of work. On m5-pro-02
     # over a busy Wi-Fi that finish took 96 s, the 2-min limit cancelled a job whose step had
@@ -83,8 +83,8 @@ jobs:
           pc='["self-hosted","wsl"]'
           qcm='["self-hosted","qcm1250"]'
           linux='["self-hosted","Linux"]'
-          runner=''
-          why=''
+          runner='"ubuntu-latest"'
+          why='hosted trial'
           case "$FORCE" in
             pc) runner=$pc; why="RUNNER_FORCE=pc" ;;
             qcm1250) runner=$qcm; why="RUNNER_FORCE=qcm1250" ;;
