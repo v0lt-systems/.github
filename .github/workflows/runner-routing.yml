@@ -2,9 +2,16 @@ name: Runner routing
 
 # Picks the runner for the calling workflow's jobs, in Vincent's order
 # (2026-11-01): the PC tier's `wsl` runners first (RTX 4090 and RX 5700 XT), qcm1250 when the PC
-# is full or off. Never GitHub-hosted (Vincent, 2026-11-23: "I want to use my
-# self hosted runners"): with every machine off, the run queues for
+# is full or off. With every machine off, the run queues for
 # ["self-hosted","Linux"] and starts on the first PC or qcm1250 runner back.
+#
+# GitHub-hosted runners take the overflow only, and only free (Vincent,
+# 2026-12-24: "fine we use github runners on the cloud as long as it does not
+# cost me money"). In a peak, Master of Puppets may answer "ubuntu-latest" for
+# a workflow on its tested list, and sets the organization variable
+# ROUTING_RUNNER to "ubuntu-slim" so this job skips the queue too. It stops
+# both before the included monthly compute runs out (masterofpuppets
+# docs/runners.md, "GitHub's free runners").
 #
 # The decision is Master of Puppets' (GET /api/ingest/runner-route,
 # masterofpuppets docs/runners.md "Runner routing"): it reads GitHub's list of
@@ -14,7 +21,7 @@ name: Runner routing
 # self-hosted runner, else any self-hosted Linux runner.
 #
 # This job runs on ANY self-hosted runner of the organization (PC, qcm1250 or
-# a Mac): it is one bash step with curl, and needs no hosted minute. Until
+# a Mac), or on ubuntu-slim in a peak: it is one bash step with curl. Until
 # 2026-12-12 it ran only on ["self-hosted","Linux"], the PC's 13 runners plus
 # qcm1250-01, which are exactly the runners a full Atlas run fills (10-11 jobs
 # of 4-8 min per merge-queue group): in hillvalleyrealestate it queued 58 s on
@@ -60,7 +67,7 @@ permissions: {}
 
 jobs:
   choose:
-    runs-on: ${{ vars.RUNNER_FORCE == 'pc' && fromJSON('["self-hosted","wsl"]') || vars.RUNNER_FORCE == 'qcm1250' && fromJSON('["self-hosted","qcm1250"]') || fromJSON(vars.CI_RUNNER || '["self-hosted"]') }}
+    runs-on: ${{ vars.RUNNER_FORCE == 'pc' && fromJSON('["self-hosted","wsl"]') || vars.RUNNER_FORCE == 'qcm1250' && fromJSON('["self-hosted","qcm1250"]') || fromJSON(vars.ROUTING_RUNNER || vars.CI_RUNNER || '["self-hosted"]') }}
     # 5 min, not 2 (2026-12-19): the job timeout also covers the runner's own finish (log and
     # results upload, "job completed" call), which is not this job's 10 s of work. On m5-pro-02
     # over a busy Wi-Fi that finish took 96 s, the 2-min limit cancelled a job whose step had
@@ -79,6 +86,7 @@ jobs:
           CI_RUNNER: ${{ vars.CI_RUNNER }}
           WHERE: ${{ runner.environment }}
           MAC_OK: ${{ inputs.mac_ok && '1' || '0' }}
+          WORKFLOW: ${{ github.workflow_ref }}
         run: |
           pc='["self-hosted","wsl"]'
           qcm='["self-hosted","qcm1250"]'
@@ -91,21 +99,21 @@ jobs:
           esac
           if [ -z "$runner" ]; then
             answer=$(curl -fsS --max-time 10 --get "$ROUTE_URL" \
-              --data-urlencode "owner=$OWNER" --data-urlencode "self=$SELF" --data-urlencode "mac=$MAC_OK" --data-urlencode "format=text" 2>/dev/null) || answer=''
+              --data-urlencode "owner=$OWNER" --data-urlencode "self=$SELF" --data-urlencode "mac=$MAC_OK" --data-urlencode "workflow=$WORKFLOW" --data-urlencode "format=text" 2>/dev/null) || answer=''
             said=$(printf '%s\n' "$answer" | sed -n 's/^runner=//p' | head -n 1)
             # Answers come from Master of Puppets' RUNS_ON (apps/worker/src/services/runner-route.ts).
             # Any self-hosted label array is accepted, so a new machine label
             # (m5-pro, mac-studio, Linux...) can't be silently dropped again.
             # A Mac (any answer naming macOS) only for a caller that said mac_ok.
             case "$said" in *'"macOS"'*) [ "$MAC_OK" = 1 ] || said='' ;; esac
-            # Never GitHub-hosted (Vincent, 2026-11-23): only self-hosted label arrays.
-            if printf '%s' "$said" | grep -Eq '^\["self-hosted"(,"[A-Za-z0-9._-]+")*\]$'; then
+            # Self-hosted label arrays, or GitHub's standard Linux runner within the free compute.
+            if [ "$said" = '"ubuntu-latest"' ] || printf '%s' "$said" | grep -Eq '^\["self-hosted"(,"[A-Za-z0-9._-]+")*\]$'; then
               runner=$said
               why="Master of Puppets: $(printf '%s\n' "$answer" | sed -n 's/^why=//p' | head -n 1)"
             fi
           fi
           if [ -z "$runner" ]; then
-            # Never GitHub-hosted: a hosted CI_RUNNER is not followed either.
+            # Without Master of Puppets nothing counts the free compute: never GitHub-hosted here.
             if [ -n "$CI_RUNNER" ] && printf '%s' "$CI_RUNNER" | grep -q '"self-hosted"'; then
               runner=$CI_RUNNER; why="Master of Puppets did not answer; CI_RUNNER"
             elif [ "$WHERE" != github-hosted ]; then
